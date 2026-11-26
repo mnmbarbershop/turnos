@@ -152,6 +152,11 @@
   .kpi .pend{display:block;margin-top:6px;color:var(--gold-2)}
   .tabla tr.prox td.num{color:var(--muted)}
   .tabla .tag{color:var(--gold)!important;font-size:10px!important;text-transform:uppercase;letter-spacing:.06em}
+  .filtros{display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:8px}
+  @media(min-width:520px){.filtros{grid-template-columns:1.4fr 1fr}}
+  .filtros input,.filtros select{padding:11px 12px;font-size:15px}
+  .res{margin:0 0 10px;font-size:13px}
+  .res:empty{display:none}
   .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .social{display:flex;justify-content:center;gap:12px;margin-bottom:14px}
   .social a{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);color:var(--gold);transition:.2s}
@@ -246,7 +251,12 @@
             <div><h3>Por servicio</h3><div id="porServ" class="bars"></div></div>
             <div><h3>Clientes del mes</h3><div id="topCli" class="bars"></div></div>
           </div>
-          <h3>Turnos del mes</h3>
+          <h3 id="detTit">Turnos del mes</h3>
+          <div class="filtros">
+            <input type="search" id="fNombre" placeholder="Buscar cliente (todos los meses)" aria-label="Buscar cliente">
+            <select id="fServ" aria-label="Filtrar por servicio"><option value="">Todos los servicios</option></select>
+          </div>
+          <p class="note res" id="detRes"></p>
           <div class="tabla-wrap"><table class="tabla"><thead><tr><th>Día</th><th>Cliente</th><th class="num">Precio</th><th>Estado</th></tr></thead><tbody id="detalle"></tbody></table></div>
           <details id="addBox">
             <summary>+ Agregar ingreso a mano</summary>
@@ -534,6 +544,9 @@
     api('adminReporte',{clave:clave}).then(function(r){
       rep.filas = r.filas; rep.servicios = r.servicios; rep.estados = r.estados;
       $('planillaLink').href = r.planilla;
+      const servs = {}; r.servicios.forEach(function(x){ servs[x]=1; }); r.filas.forEach(function(f){ servs[f.servicio||'Sin especificar']=1; });
+      const fsv = $('fServ').value;
+      $('fServ').innerHTML = '<option value="">Todos los servicios</option>'+Object.keys(servs).map(function(x){ return '<option'+(x===fsv?' selected':'')+'>'+esc(x)+'</option>'; }).join('');
       $('addServ').innerHTML = r.servicios.concat(['Otro']).map(function(x){ return '<option>'+esc(x)+'</option>'; }).join('');
       const hoy = new Date(); const actual = hoy.getFullYear()+'-'+pad(hoy.getMonth()+1);
       const meses = {}; meses[actual]=1; r.filas.forEach(function(f){ meses[f.fecha.slice(0,7)]=1; });
@@ -545,6 +558,8 @@
       .then(function(){ $('repLoad').hidden=true; });
   }
   $('mesSel').onchange = function(){ rep.mes=this.value; pintarReporte(); };
+  let tBusca; $('fNombre').oninput = function(){ clearTimeout(tBusca); tBusca=setTimeout(pintarReporte,200); };
+  $('fServ').onchange = pintarReporte;
 
   function totalesPorMes(){
     const t={}; rep.filas.forEach(function(f){ const k=f.fecha.slice(0,7); t[k]=t[k]||0; if(cuenta(f)) t[k]+=f.precio; }); return t;
@@ -573,12 +588,18 @@
     const pcN={}; Object.keys(pc).sort(function(a,b){return pc[b]-pc[a];}).slice(0,6).forEach(function(n){ pcN[nombre[n]]=pc[n]; });
     pintarBarras('topCli', pcN, function(v){ return v+(v===1?' visita':' visitas'); });
     // Detalle
-    const det = filas.slice().sort(function(a,b){ return (b.fecha+b.hora).localeCompare(a.fecha+a.hora); });
+    const q = $('fNombre').value.trim().toLowerCase(), sv = $('fServ').value;
+    let base = q ? rep.filas.filter(function(f){ return f.cliente.toLowerCase().indexOf(q)!==-1; }) : filas;
+    if (sv) base = base.filter(function(f){ return (f.servicio||'Sin especificar')===sv; });
+    const det = base.slice().sort(function(a,b){ return (b.fecha+b.hora).localeCompare(a.fecha+a.hora); });
+    $('detTit').textContent = q ? 'Resultados de la búsqueda' : 'Turnos del mes';
+    const detOk = det.filter(cuenta);
+    $('detRes').textContent = (q||sv) ? det.length+(det.length===1?' turno':' turnos')+' · '+money(detOk.reduce(function(a,f){return a+f.precio;},0))+' cobrado' : '';
     $('detalle').innerHTML = det.length ? det.map(function(f){
       const d=parse(f.fecha);
-      return '<tr class="'+(f.estado==='No vino'?'nv':'')+(porCobrar(f)?' prox':'')+'"><td class="dia">'+d.getDate()+'/'+(d.getMonth()+1)+(f.hora?'<small>'+esc(f.hora)+'</small>':'')+(porCobrar(f)?'<small class="tag">Próximo</small>':'')+'</td><td>'+esc(f.cliente)+(f.servicio?'<small>'+esc(f.servicio)+'</small>':'')+'</td><td class="num">'+(f.precio!==null?money(f.precio):'—')+'</td>'+
+      return '<tr class="'+(f.estado==='No vino'?'nv':'')+(porCobrar(f)?' prox':'')+'"><td class="dia">'+d.getDate()+'/'+(d.getMonth()+1)+(q&&d.getFullYear()!==new Date().getFullYear()?'/'+String(d.getFullYear()).slice(2):'')+(f.hora?'<small>'+esc(f.hora)+'</small>':'')+(porCobrar(f)?'<small class="tag">Próximo</small>':'')+'</td><td>'+esc(f.cliente)+(f.servicio?'<small>'+esc(f.servicio)+'</small>':'')+'</td><td class="num">'+(f.precio!==null?money(f.precio):'—')+'</td>'+
         '<td><select data-fila="'+f.fila+'" aria-label="Estado">'+rep.estados.map(function(e){ return '<option value="'+e+'"'+(e===f.estado?' selected':'')+'>'+(e==='Pendiente de pago'?'Pendiente':e)+'</option>'; }).join('')+'</select></td></tr>';
-    }).join('') : '<tr><td colspan="4" style="color:var(--muted)">Sin turnos este mes.</td></tr>';
+    }).join('') : '<tr><td colspan="4" style="color:var(--muted)">'+((q||sv)?'No hay turnos que coincidan.':'Sin turnos este mes.')+'</td></tr>';
     $('detalle').querySelectorAll('select').forEach(function(sel){
       sel.onchange = function(){
         const fila=+sel.dataset.fila, estado=sel.value, f=rep.filas.find(function(x){return x.fila===fila;}), antes=f.estado;
@@ -628,7 +649,7 @@
   $('addForm').fecha.value = iso(new Date());
 
   $('logout').onclick = function(){
-    clave=null; rep.filas=[]; $('repBody').hidden=true; $('adminBox').hidden=true; $('loginForm').hidden=false; $('preciosList').innerHTML=''; cerrarAdmin();
+    clave=null; rep.filas=[]; $('fNombre').value=''; $('repBody').hidden=true; $('adminBox').hidden=true; $('loginForm').hidden=false; $('preciosList').innerHTML=''; cerrarAdmin();
   };
 })();
 </script>
