@@ -149,6 +149,9 @@
   .tabla select{padding:6px 4px;font-size:12px;max-width:110px}
   .tabla td small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
   .tabla .dia{white-space:nowrap}
+  .kpi .pend{display:block;margin-top:6px;color:var(--gold-2)}
+  .tabla tr.prox td.num{color:var(--muted)}
+  .tabla .tag{color:var(--gold)!important;font-size:10px!important;text-transform:uppercase;letter-spacing:.06em}
   .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .social{display:flex;justify-content:center;gap:12px;margin-bottom:14px}
   .social a{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);color:var(--gold);transition:.2s}
@@ -231,7 +234,7 @@
         <div class="err" id="repErr"></div>
         <div id="repBody" hidden>
           <div class="kpis">
-            <div class="kpi kpi-main"><span>Ganancia del mes</span><b id="kGan"></b><small id="kVar"></small></div>
+            <div class="kpi kpi-main"><span>Ganancia del mes</span><b id="kGan"></b><small id="kVar"></small><small id="kPend" class="pend"></small></div>
             <div class="kpi"><span>Clientes</span><b id="kCli"></b></div>
             <div class="kpi"><span>Ticket promedio</span><b id="kTic"></b></div>
             <div class="kpi"><span>No vinieron</span><b id="kNo"></b></div>
@@ -516,7 +519,15 @@
   });
   function money(n){ return '$ '+Math.round(n||0).toLocaleString('es-AR'); }
   function mesLargo(k){ const p=k.split('-'); return MESES[+p[1]-1]+' '+p[0]; }
-  function cuenta(r){ return r.estado==='Confirmado' && r.precio>0; }
+  // Un turno suma a las ganancias recién cuando ya pasó su horario
+  function yaPaso(r){
+    const p=r.fecha.split('-').map(Number);
+    if (!r.hora) return new Date(p[0],p[1]-1,p[2]) <= new Date();
+    const h=r.hora.split(':').map(Number);
+    return new Date(p[0],p[1]-1,p[2],h[0],h[1]) <= new Date();
+  }
+  function cuenta(r){ return r.estado==='Confirmado' && r.precio>0 && yaPaso(r); }
+  function porCobrar(r){ return r.estado==='Confirmado' && r.precio>0 && !yaPaso(r); }
 
   function cargarReporte(){
     $('repLoad').hidden=false; $('repErr').textContent='';
@@ -551,6 +562,8 @@
     $('kNo').textContent = filas.filter(function(f){ return f.estado==='No vino'; }).length;
     if (prev) { const v=(gan-prev)/prev*100; $('kVar').textContent=(v>=0?'▲ ':'▼ ')+Math.abs(v).toFixed(0)+'% vs '+mesLargo(mesPrevio(k)); }
     else $('kVar').textContent='';
+    const prox = filas.filter(porCobrar), proxTot = prox.reduce(function(a,f){ return a+f.precio; },0);
+    $('kPend').textContent = prox.length ? '+ '+money(proxTot)+' en '+prox.length+(prox.length===1?' turno agendado':' turnos agendados')+' (se suman cuando pasen)' : '';
     pintarGrafico(tot);
     // Por servicio
     const ps={}; ok.forEach(function(f){ const n=f.servicio||'Sin especificar'; ps[n]=(ps[n]||0)+f.precio; });
@@ -563,7 +576,7 @@
     const det = filas.slice().sort(function(a,b){ return (b.fecha+b.hora).localeCompare(a.fecha+a.hora); });
     $('detalle').innerHTML = det.length ? det.map(function(f){
       const d=parse(f.fecha);
-      return '<tr class="'+(f.estado==='No vino'?'nv':'')+'"><td class="dia">'+d.getDate()+'/'+(d.getMonth()+1)+(f.hora?'<small>'+esc(f.hora)+'</small>':'')+'</td><td>'+esc(f.cliente)+(f.servicio?'<small>'+esc(f.servicio)+'</small>':'')+'</td><td class="num">'+(f.precio!==null?money(f.precio):'—')+'</td>'+
+      return '<tr class="'+(f.estado==='No vino'?'nv':'')+(porCobrar(f)?' prox':'')+'"><td class="dia">'+d.getDate()+'/'+(d.getMonth()+1)+(f.hora?'<small>'+esc(f.hora)+'</small>':'')+(porCobrar(f)?'<small class="tag">Próximo</small>':'')+'</td><td>'+esc(f.cliente)+(f.servicio?'<small>'+esc(f.servicio)+'</small>':'')+'</td><td class="num">'+(f.precio!==null?money(f.precio):'—')+'</td>'+
         '<td><select data-fila="'+f.fila+'" aria-label="Estado">'+rep.estados.map(function(e){ return '<option value="'+e+'"'+(e===f.estado?' selected':'')+'>'+(e==='Pendiente de pago'?'Pendiente':e)+'</option>'; }).join('')+'</select></td></tr>';
     }).join('') : '<tr><td colspan="4" style="color:var(--muted)">Sin turnos este mes.</td></tr>';
     $('detalle').querySelectorAll('select').forEach(function(sel){
