@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>MNM · Widget de turnos</title>
+<meta name="theme-color" content="#0a0908">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Montserrat:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#0a0908;--panel:#141210;--line:#2e2920;--gold:#e3c27e;--gold-2:#b98f3e;--text:#f3ece0;--muted:#a39a8a}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:'Montserrat',system-ui,sans-serif;
+    padding:calc(env(safe-area-inset-top) + 28px) 20px calc(env(safe-area-inset-bottom) + 32px)}
+  .wrap{max-width:460px;margin:0 auto}
+  header{text-align:center}
+  header img{width:96px;height:96px;border-radius:50%}
+  h1{font-family:'Cinzel',serif;letter-spacing:.14em;font-size:15px;color:var(--gold);margin-top:14px;text-transform:uppercase}
+  .sub{color:var(--muted);font-size:14px;margin-top:8px;line-height:1.5}
+  ol{list-style:none;counter-reset:p;margin-top:28px;display:grid;gap:12px}
+  li{counter-increment:p;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 16px 16px 58px;position:relative;font-size:14px;line-height:1.55}
+  li::before{content:counter(p);position:absolute;left:16px;top:16px;width:28px;height:28px;border-radius:50%;
+    background:linear-gradient(160deg,var(--gold),var(--gold-2));color:#1a140a;font-weight:600;display:grid;place-items:center;font-size:14px}
+  li b{color:var(--gold);font-weight:600}
+  .btn{display:block;width:100%;margin-top:12px;padding:13px;border:0;border-radius:10px;font:inherit;font-weight:600;font-size:14px;text-align:center;text-decoration:none;
+    background:linear-gradient(160deg,var(--gold),var(--gold-2));color:#1a140a;cursor:pointer}
+  .ok{color:#8fc78a;font-size:13px;margin-top:8px;min-height:1em;text-align:center}
+  .nota{color:#5e574b;font-size:12px;text-align:center;margin-top:24px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="logo.png" alt="MNM Barbershop">
+    <h1>Widget de turnos</h1>
+    <p class="sub">Mirá los turnos libres de hoy desde el inicio de tu iPhone. Es gratis.</p>
+  </header>
+  <ol>
+    <li>Instalá la app gratuita <b>Scriptable</b>.
+      <a class="btn" href="https://apps.apple.com/app/scriptable/id1405459188">Abrir en el App Store</a></li>
+    <li>Copiá el código del widget.
+      <button class="btn" id="copiar">Copiar código</button><p class="ok" id="ok"></p></li>
+    <li>Abrí Scriptable, tocá <b>+</b> arriba a la derecha, pegá el código y tocá <b>Done</b>. Si querés, ponele de nombre <b>MNM Turnos</b>.</li>
+    <li>Mantené apretado el inicio del iPhone, tocá <b>Editar</b> y después <b>Agregar widget</b>. Buscá <b>Scriptable</b> y elegí el tamaño.</li>
+    <li>Mantené apretado el widget, tocá <b>Editar widget</b> y en <b>Script</b> elegí <b>MNM Turnos</b>. Listo.</li>
+  </ol>
+  <p class="nota">Por defecto muestra los turnos de Corte. Para otro servicio, en "Parameter" escribí: corte_barba, mechas, global o alisado.</p>
+</div>
+<script>
+  let codigo = null;
+  fetch('mnm-widget.js').then(r => r.text()).then(t => codigo = t);
+  document.getElementById('copiar').onclick = async () => {
+    const ok = document.getElementById('ok');
+    try {
+      if (!codigo) codigo = await fetch('mnm-widget.js').then(r => r.text());
+      await navigator.clipboard.writeText(codigo);
+      ok.textContent = 'Código copiado ✓';
+    } catch (e) { ok.textContent = 'No se pudo copiar. Probá de nuevo.'; }
+  };
+</script>
+</body>
+</html>

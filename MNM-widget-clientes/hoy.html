@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>MNM · Turnos de hoy</title>
+<meta name="theme-color" content="#0a0908">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MNM Turnos">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Montserrat:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0908; --panel:#141210; --panel-2:#1c1915; --line:#2e2920;
+    --gold:#e3c27e; --gold-2:#b98f3e; --gold-soft:rgba(227,194,126,.12);
+    --text:#f3ece0; --muted:#a39a8a;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:'Montserrat',system-ui,sans-serif;min-height:100vh;
+    padding:calc(env(safe-area-inset-top) + 24px) 20px calc(env(safe-area-inset-bottom) + 28px);-webkit-font-smoothing:antialiased}
+  .wrap{max-width:460px;margin:0 auto}
+  header{text-align:center}
+  header img{width:112px;height:112px;border-radius:50%;box-shadow:0 0 0 1px var(--line)}
+  h1{font-family:'Cinzel',serif;font-weight:700;letter-spacing:.14em;font-size:15px;color:var(--gold);margin-top:14px;text-transform:uppercase}
+  .fecha{color:var(--muted);font-size:14px;margin-top:6px}
+  .resumen{margin:26px 0 18px;text-align:center}
+  .resumen b{display:block;font-family:'Cinzel',serif;font-size:56px;line-height:1;color:var(--gold)}
+  .resumen span{color:var(--muted);font-size:14px;letter-spacing:.04em}
+  .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:none;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;font-size:13px;
+    padding:9px 14px;border-radius:999px;cursor:pointer}
+  .chip.on{background:linear-gradient(160deg,var(--gold),var(--gold-2));color:#1a140a;border-color:transparent;font-weight:600}
+  .slots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}
+  .slot{display:block;text-align:center;text-decoration:none;color:var(--text);background:var(--panel);border:1px solid var(--line);
+    border-radius:10px;padding:12px 0;font-size:15px;font-weight:500;font-variant-numeric:tabular-nums}
+  .slot:active{border-color:var(--gold);color:var(--gold)}
+  .note{grid-column:1/-1;text-align:center;color:var(--muted);font-size:14px;padding:22px 8px;line-height:1.5}
+  .spinner{grid-column:1/-1;width:22px;height:22px;border:2px solid var(--line);border-top-color:var(--gold);border-radius:50%;
+    animation:spin .8s linear infinite;margin:22px auto}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .btn{display:block;width:100%;margin-top:22px;padding:15px;border-radius:12px;text-align:center;text-decoration:none;font-weight:600;font-size:15px;
+    background:linear-gradient(160deg,var(--gold),var(--gold-2));color:#1a140a}
+  .btn-ghost{display:block;margin-top:10px;padding:13px;border-radius:12px;text-align:center;text-decoration:none;font-size:14px;
+    border:1px solid var(--line);color:var(--gold)}
+  .act{color:#5e574b;font-size:12px;text-align:center;margin-top:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="logo.png" alt="MNM Barbershop">
+    <h1>Turnos de hoy</h1>
+    <p class="fecha" id="fecha"></p>
+  </header>
+
+  <div class="resumen" id="resumen" hidden><b id="cuantos">0</b><span id="cuantosTxt">horarios libres</span></div>
+
+  <div class="chips" id="chips" role="tablist" aria-label="Servicio"></div>
+  <div class="slots" id="slots"><div class="spinner"></div></div>
+
+  <a class="btn" href="./">Reservar turno</a>
+  <a class="btn-ghost" id="wa" href="https://wa.me/5491144372867">Escribinos por WhatsApp</a>
+  <p class="act" id="act"></p>
+</div>
+
+<script>
+  const API_URL = 'https://script.google.com/macros/s/AKfycbzfXBWXekcZhLtK22JeA7_FPnJNiVktXMGVHIpvYcBTczClIXET8HP7-MwIZKhVCHHU/exec';
+  const DIAS = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  const $ = id => document.getElementById(id);
+  const pad = n => String(n).padStart(2,'0');
+  const iso = d => d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+  const parse = s => { const p=s.split('-'); return new Date(+p[0],p[1]-1,+p[2]); };
+  const largo = s => { const d=parse(s); return DIAS[d.getDay()]+' '+d.getDate()+' de '+MESES[d.getMonth()]; };
+
+  function api(fn, datos){
+    const q = new URLSearchParams(Object.assign({action:fn}, datos||{}));
+    return fetch(API_URL+'?'+q).then(r=>r.json()).then(r=>{ if(!r.ok) throw new Error(r.error||'Error'); return r.data; });
+  }
+
+  const st = { cfg:null, fecha:null, esHoy:true, svc:null, pedido:0 };
+
+  function cargar(){
+    api('getConfig').then(cfg=>{
+      st.cfg = cfg;
+      if (cfg.whatsapp) $('wa').href = 'https://wa.me/'+cfg.whatsapp;
+      const hoy = iso(new Date());
+      const dHoy = cfg.dias.find(d=>d.fecha===hoy);
+      if (dHoy && dHoy.abierto){ st.fecha = hoy; st.esHoy = true; }
+      else { const p = cfg.dias.find(d=>d.abierto && d.fecha>hoy); st.fecha = p ? p.fecha : hoy; st.esHoy = false; }
+      $('fecha').textContent = st.esHoy ? 'Hoy, '+largo(st.fecha) : 'Hoy no abrimos · próximo día: '+largo(st.fecha);
+      if (!st.esHoy) document.querySelector('h1').textContent = 'Próximos turnos';
+      if (!st.svc || !cfg.servicios.some(s=>s.id===st.svc)) st.svc = cfg.servicios[0] && cfg.servicios[0].id;
+      pintarChips(); cargarSlots();
+    }).catch(()=>{ $('slots').innerHTML = '<p class="note">No pudimos cargar los turnos. Probá de nuevo en un rato.</p>'; });
+  }
+
+  function pintarChips(){
+    $('chips').innerHTML = st.cfg.servicios.map(s =>
+      '<button class="chip'+(s.id===st.svc?' on':'')+'" role="tab" aria-selected="'+(s.id===st.svc)+'" data-id="'+s.id+'">'+s.nombre.replace(/[<>&]/g,'')+'</button>').join('');
+    $('chips').querySelectorAll('.chip').forEach(b => b.onclick = () => { st.svc = b.dataset.id; pintarChips(); cargarSlots(); });
+  }
+
+  function cargarSlots(){
+    const n = ++st.pedido;
+    $('slots').innerHTML = '<div class="spinner"></div>';
+    api('getSlots', {fecha:st.fecha, servicio:st.svc}).then(lista=>{
+      if (n !== st.pedido) return;
+      if (st.esHoy){ const ahora = new Date(); const m = ahora.getHours()*60+ahora.getMinutes();
+        lista = lista.filter(h => { const p=h.split(':'); return (+p[0])*60+(+p[1]) > m; }); }
+      $('resumen').hidden = false;
+      $('cuantos').textContent = lista.length;
+      $('cuantosTxt').textContent = lista.length===1 ? 'horario libre' : 'horarios libres';
+      $('slots').innerHTML = lista.length
+        ? lista.map(h => '<a class="slot" href="./">'+h+'</a>').join('')
+        : '<p class="note">'+(st.esHoy ? 'Ya no quedan horarios para hoy.<br>Reservá para otro día.' : 'No quedan horarios para ese día.')+'</p>';
+      const a = new Date(); $('act').textContent = 'Actualizado '+pad(a.getHours())+':'+pad(a.getMinutes());
+    }).catch(()=>{ if(n===st.pedido) $('slots').innerHTML = '<p class="note">Error al cargar horarios. Probá de nuevo.</p>'; });
+  }
+
+  cargar();
+  // Al volver a abrir el ícono desde el inicio, refresca
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) cargar(); });
+</script>
+</body>
+</html>
